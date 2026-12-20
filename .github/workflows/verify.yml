@@ -38,7 +38,8 @@ jobs:
           path: ${{ matrix.name }}
   release:
     needs: compiler
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'release: v0.1.0 ')
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'release: v0.1.0 ')
     runs-on: ubuntu-latest
     permissions:
       actions: read
