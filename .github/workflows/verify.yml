@@ -4,26 +4,56 @@ permissions:
   contents: read
 jobs:
   compiler:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            name: flux-linux-x64
+            suffix: ''
+          - os: windows-2022
+            name: flux-windows-x64.exe
+            suffix: '.exe'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - run: cargo fmt --all
-      - uses: actions/upload-artifact@v4
+      - uses: actions/checkout@v6
         with:
-          name: formatted
-          path: |
-            src/*.rs
-            tests/*.rs
+          persist-credentials: false
+      - run: cargo fmt --all --check
       - run: cargo test
-      - run: |
+      - shell: bash
+        run: |
+          set -eu
           cargo build --release
-          target/release/flux build examples/pipeline.flux -o demo
-          test "$(./demo)" = 100
-          target/release/flux ir examples/report.flux > report.ll
-          clang -O0 report.ll -o report
-          test "$(./report)" = 553
-      - uses: actions/upload-artifact@v4
+          cp target/release/flux${{ matrix.suffix }} ${{ matrix.name }}
+          ./${{ matrix.name }} build examples/pipeline.flux -o demo${{ matrix.suffix }}
+          test "$(./demo${{ matrix.suffix }} | tr -d '\r')" = 100
+          ./${{ matrix.name }} ir examples/report.flux > report.ll
+          clang -O0 -Wno-override-module report.ll -o report${{ matrix.suffix }}
+          test "$(./report${{ matrix.suffix }} | tr -d '\r')" = 553
+      - uses: actions/upload-artifact@v6
         with:
-          name: flux-linux-x64
-          path: target/release/flux
+          name: ${{ matrix.name }}
+          path: ${{ matrix.name }}
+  release:
+    needs: compiler
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'release: v0.1.0 ')
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v6
+        with:
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -eu
+          sha256sum flux-linux-x64 flux-windows-x64.exe > SHA256SUMS
+          gh release create v0.1.0 flux-linux-x64 flux-windows-x64.exe SHA256SUMS --target "$GITHUB_SHA" --title 'FluxLang 0.1.0' --notes 'Download the compiler for your platform. Run check and ir directly. For run and build install Clang 17+ and a system linker. Source archives include examples and tests. These x64 preview binaries are unsigned.'
+          gh release download v0.1.0 --dir verify
+          cd verify
+          sha256sum -c ../SHA256SUMS
