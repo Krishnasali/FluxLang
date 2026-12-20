@@ -1,0 +1,29 @@
+name: Verify
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  compiler:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo fmt --all
+      - uses: actions/upload-artifact@v4
+        with:
+          name: formatted
+          path: |
+            src/*.rs
+            tests/*.rs
+      - run: cargo test
+      - run: |
+          cargo build --release
+          target/release/flux build examples/pipeline.flux -o demo
+          test "$(./demo)" = 100
+          target/release/flux ir examples/report.flux > report.ll
+          clang -O0 report.ll -o report
+          test "$(./report)" = 553
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flux-linux-x64
+          path: target/release/flux

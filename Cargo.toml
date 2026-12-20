@@ -1,0 +1,13 @@
+[package]
+name = "fluxlang"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "A small integer language that compiles to LLVM IR"
+
+[[bin]]
+name = "flux"
+path = "src/main.rs"
+
+[profile.release]
+strip = true
